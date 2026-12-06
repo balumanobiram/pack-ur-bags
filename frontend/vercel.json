@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://pack-ur-bags-api.onrender.com" },
+    { "source": "/api/:path*", "destination": "https://pack-ur-bags-api.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
