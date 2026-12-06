@@ -25,6 +25,18 @@ export class ApiError extends Error {
   }
 }
 
+const SERVER_WAKING = "The server is starting up (it sleeps when idle). Please wait a moment…";
+
+/** True for errors that go away once the free Render server has woken up: worth retrying. */
+export function isServerWaking(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504);
+}
+
+/** TanStack Query retry rule: keep trying for about a minute while the server wakes up. */
+export function retryWhileWaking(failureCount: number, error: unknown): boolean {
+  return isServerWaking(error) && failureCount < 8;
+}
+
 let slowRequestCount = 0;
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -58,7 +70,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         body = await response.json();
       } catch (reason) {
         if (reason instanceof SyntaxError) {
-          throw new ApiError("The server returned an invalid response.", response.status);
+          // Not JSON: usually Vercel's error page while the sleeping Render API wakes up.
+          throw new ApiError(
+            response.status >= 500 ? SERVER_WAKING : "The server returned an invalid response.",
+            response.status,
+          );
         }
         throw reason;
       }

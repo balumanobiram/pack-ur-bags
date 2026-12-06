@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, api, type User } from "../api";
+import { ApiError, api, retryWhileWaking, type User } from "../api";
 
 export function PendingPage() {
   const location = useLocation();
@@ -14,7 +14,8 @@ export function PendingPage() {
   const me = useQuery({
     queryKey: ["me"],
     queryFn: () => api<User>("/api/auth/me"),
-    retry: false,
+    retry: retryWhileWaking,
+    retryDelay: 4000,
   });
 
   async function checkAgain() {

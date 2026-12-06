@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, api, type User } from "../api";
+import { ApiError, api, retryWhileWaking, type User } from "../api";
 
 export function useAuth() {
   return useQuery({
     queryKey: ["me"],
     queryFn: () => api<User>("/api/auth/me"),
-    retry: false,
+    retry: retryWhileWaking,
+    retryDelay: 4000,
     staleTime: 30_000,
   });
 }
