@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, api, type AuthResponse } from "../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { ApiError, api, type AuthResponse, type User } from "../api";
 
 type Mode = "login" | "signup";
 
@@ -37,6 +37,22 @@ export function LoginPage() {
       setError(reason instanceof ApiError ? reason.message : "Something went wrong. Please try again.");
     },
   });
+
+  // Already logged in? Skip the form. If this check fails (not logged in, or the server is
+  // asleep), the form simply stays on screen.
+  const session = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api<User>("/api/auth/me"),
+    retry: false,
+    staleTime: 30_000,
+  });
+  if (session.data && !mutation.isPending) {
+    if (session.data.status === "approved") {
+      const from = (location.state as { from?: string } | null)?.from ?? "/trips";
+      return <Navigate to={from} replace />;
+    }
+    return <Navigate to="/pending" state={{ status: session.data.status }} replace />;
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

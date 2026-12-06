@@ -51,8 +51,9 @@ export default function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />
         </Route>
-        <Route path="/" element={<Navigate to="/trips" replace />} />
-        <Route path="*" element={<Navigate to="/trips" replace />} />
+        {/* The landing page is the login page; it forwards people who are already logged in. */}
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </>
   );
