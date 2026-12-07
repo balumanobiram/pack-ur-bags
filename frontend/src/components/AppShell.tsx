@@ -92,7 +92,7 @@ export function AppShell({ user, children }: AppShellProps) {
             <p className="truncate font-bold">{user.name}</p>
             <p className="text-sm text-stone-500 dark:text-stone-400">{role}</p>
           </div>
-          <button className="icon-button h-9 w-9 rounded-xl" onClick={theme.toggle} aria-label="Toggle light and dark mode">
+          <button className="icon-button rounded-xl" onClick={theme.toggle} aria-label="Toggle light and dark mode">
             {theme.dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
         </div>

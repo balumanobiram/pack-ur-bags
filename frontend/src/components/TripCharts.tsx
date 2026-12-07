@@ -3,18 +3,18 @@ import type { Stats } from "../api";
 import { useIsDark } from "../hooks/useIsDark";
 import { CATEGORIES } from "../lib/categories";
 import { chartTheme } from "../lib/chartColors";
-import { currencyDecimals, formatMoney } from "../lib/money";
+import { decimalString, formatMoney } from "../lib/money";
 
 /** "₹1.2L", "$3.4K" — short labels that fit a phone. */
 function compactMoney(minor: number, currency: string): string {
-  const major = minor / 10 ** currencyDecimals(currency);
+  const major = decimalString(minor, currency);
   try {
     return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", {
       style: "currency",
       currency,
       notation: "compact",
       maximumFractionDigits: 1,
-    }).format(major);
+    }).format(major as unknown as number);
   } catch {
     return formatMoney(minor, currency);
   }

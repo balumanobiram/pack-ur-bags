@@ -597,3 +597,83 @@ class PlanOrderIn(BaseModel):
     """Item ids in their new order (e.g. one day's items after moving one up or down)."""
 
     item_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+# ---------- extras: packing checklist, polls ----------
+
+class ChecklistItemIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+    assigned_to: uuid.UUID | None = None
+
+    @field_validator("text")
+    @classmethod
+    def trim(cls, value: str) -> str:
+        return _required_text(value, "Item")
+
+
+class ChecklistItemUpdate(BaseModel):
+    text: str | None = Field(default=None, max_length=200)
+    assigned_to: uuid.UUID | None = None  # send null to unassign
+    done: bool | None = None
+
+    @field_validator("text")
+    @classmethod
+    def trim(cls, value: str | None) -> str:
+        return _required_text(value, "Item")
+
+    @field_validator("done")
+    @classmethod
+    def not_null(cls, value: bool | None) -> bool:
+        if value is None:
+            raise ValueError("done must be true or false")
+        return value
+
+
+class ChecklistItemOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    assigned_to: uuid.UUID | None
+    done: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PollIn(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+    options: list[str] = Field(min_length=2, max_length=6)
+
+    @field_validator("question")
+    @classmethod
+    def trim_question(cls, value: str) -> str:
+        return _required_text(value, "Question")
+
+    @field_validator("options")
+    @classmethod
+    def clean_options(cls, value: list[str]) -> list[str]:
+        options = [option.strip()[:100] for option in value]
+        if any(not option for option in options):
+            raise ValueError("Options cannot be blank")
+        if len({option.lower() for option in options}) != len(options):
+            raise ValueError("Options must be different")
+        return options
+
+
+class VoteIn(BaseModel):
+    option: int = Field(ge=0, le=5)
+
+
+class PollOptionOut(BaseModel):
+    text: str
+    votes: int
+    voters: list[str]  # member names
+
+
+class PollOut(BaseModel):
+    id: uuid.UUID
+    question: str
+    options: list[PollOptionOut]
+    total_votes: int
+    my_vote: int | None
+    can_delete: bool
+    created_at: datetime

@@ -139,7 +139,7 @@ function PlanItemForm({ trip, item, defaultDay, defaultType }: { trip: Trip; ite
     <form className="panel mx-auto max-w-2xl" onSubmit={submit}>
       <header className="flex items-center justify-between border-b border-stone-100 px-5 py-4 dark:border-stone-800">
         <h2 className="text-lg font-bold">{item ? "Edit plan item" : "Add to plan"}</h2>
-        <Link to={back} className="icon-button h-9 w-9" aria-label="Close"><X size={18} /></Link>
+        <Link to={back} className="icon-button" aria-label="Close"><X size={18} /></Link>
       </header>
 
       <div className="space-y-5 p-5">

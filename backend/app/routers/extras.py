@@ -1,0 +1,248 @@
+"""Extras: packing checklist, polls and CSV export. Any trip member can use them."""
+import csv
+import io
+import re
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.auth import approved_user
+from app.db import get_db
+from app.logic.money import to_decimal_string
+from app.models import ChecklistItem, Expense, Poll, Trip, User
+from app.routers.trips import can_manage, get_trip_for_user
+from app.schemas import (
+    ChecklistItemIn,
+    ChecklistItemOut,
+    ChecklistItemUpdate,
+    PollIn,
+    PollOptionOut,
+    PollOut,
+    VoteIn,
+)
+
+router = APIRouter(prefix="/api", tags=["extras"])
+
+STARTER_LIST = ["Phone chargers", "ID cards", "Medicines", "Power bank", "Travel adapter"]
+
+
+def check_member(trip: Trip, member_id: uuid.UUID | None) -> None:
+    if member_id is not None and member_id not in {m.id for m in trip.members}:
+        raise HTTPException(status_code=422, detail="Assign the item to a member of this trip")
+
+
+def find_checklist_item(trip: Trip, item_id: uuid.UUID, db: Session) -> ChecklistItem:
+    item = db.get(ChecklistItem, item_id)
+    if item is None or item.trip_id != trip.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Checklist item not found")
+    return item
+
+
+def checklist(trip: Trip, db: Session) -> list[ChecklistItem]:
+    return list(
+        db.scalars(
+            select(ChecklistItem).where(ChecklistItem.trip_id == trip.id).order_by(ChecklistItem.created_at)
+        ).all()
+    )
+
+
+# ---------- packing checklist ----------
+
+@router.get("/trips/{trip_id}/checklist", response_model=list[ChecklistItemOut])
+def list_checklist(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    return checklist(get_trip_for_user(trip_id, user, db), db)
+
+
+@router.post("/trips/{trip_id}/checklist", response_model=ChecklistItemOut, status_code=status.HTTP_201_CREATED)
+def add_checklist_item(
+    trip_id: uuid.UUID, payload: ChecklistItemIn, user: User = Depends(approved_user), db: Session = Depends(get_db)
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    check_member(trip, payload.assigned_to)
+    item = ChecklistItem(trip_id=trip.id, text=payload.text, assigned_to=payload.assigned_to)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.post("/trips/{trip_id}/checklist/starter", response_model=list[ChecklistItemOut])
+def add_starter_list(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    """Add chargers, ID cards, medicines, power bank and adapter (skipping any already on the list)."""
+    trip = get_trip_for_user(trip_id, user, db)
+    existing = {item.text.lower() for item in checklist(trip, db)}
+    for text in STARTER_LIST:
+        if text.lower() not in existing:
+            db.add(ChecklistItem(trip_id=trip.id, text=text))
+    db.commit()
+    return checklist(trip, db)
+
+
+@router.patch("/trips/{trip_id}/checklist/{item_id}", response_model=ChecklistItemOut)
+def update_checklist_item(
+    trip_id: uuid.UUID,
+    item_id: uuid.UUID,
+    payload: ChecklistItemUpdate,
+    user: User = Depends(approved_user),
+    db: Session = Depends(get_db),
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    item = find_checklist_item(trip, item_id, db)
+    changes = payload.model_dump(exclude_unset=True)
+    if "assigned_to" in changes:
+        check_member(trip, changes["assigned_to"])
+    for field, value in changes.items():
+        setattr(item, field, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/trips/{trip_id}/checklist/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_checklist_item(
+    trip_id: uuid.UUID, item_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)
+) -> Response:
+    trip = get_trip_for_user(trip_id, user, db)
+    db.delete(find_checklist_item(trip, item_id, db))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- polls ----------
+
+def poll_out(poll: Poll, trip: Trip, user: User) -> PollOut:
+    names = {str(m.user_id): m.name for m in trip.members if m.user_id is not None}
+    votes: dict[str, int] = poll.votes or {}
+    options = [
+        PollOptionOut(
+            text=text,
+            votes=sum(1 for choice in votes.values() if choice == index),
+            voters=sorted(names.get(voter, "Someone") for voter, choice in votes.items() if choice == index),
+        )
+        for index, text in enumerate(poll.options)
+    ]
+    return PollOut(
+        id=poll.id,
+        question=poll.question,
+        options=options,
+        total_votes=len(votes),
+        my_vote=votes.get(str(user.id)),
+        can_delete=can_manage(trip, user),
+        created_at=poll.created_at,
+    )
+
+
+def find_poll(trip: Trip, poll_id: uuid.UUID, db: Session) -> Poll:
+    poll = db.get(Poll, poll_id)
+    if poll is None or poll.trip_id != trip.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Poll not found")
+    return poll
+
+
+@router.get("/trips/{trip_id}/polls", response_model=list[PollOut])
+def list_polls(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    trip = get_trip_for_user(trip_id, user, db)
+    polls = db.scalars(select(Poll).where(Poll.trip_id == trip.id).order_by(Poll.created_at.desc())).all()
+    return [poll_out(p, trip, user) for p in polls]
+
+
+@router.post("/trips/{trip_id}/polls", response_model=PollOut, status_code=status.HTTP_201_CREATED)
+def create_poll(trip_id: uuid.UUID, payload: PollIn, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    trip = get_trip_for_user(trip_id, user, db)
+    poll = Poll(trip_id=trip.id, question=payload.question, options=payload.options, votes={})
+    db.add(poll)
+    db.commit()
+    db.refresh(poll)
+    return poll_out(poll, trip, user)
+
+
+@router.post("/trips/{trip_id}/polls/{poll_id}/vote", response_model=PollOut)
+def vote(
+    trip_id: uuid.UUID,
+    poll_id: uuid.UUID,
+    payload: VoteIn,
+    user: User = Depends(approved_user),
+    db: Session = Depends(get_db),
+):
+    """One vote per member; voting again changes it."""
+    trip = get_trip_for_user(trip_id, user, db)
+    poll = find_poll(trip, poll_id, db)
+    if not any(m.user_id == user.id and m.active for m in trip.members):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only people on this trip can vote")
+    if payload.option >= len(poll.options):
+        raise HTTPException(status_code=422, detail="That option does not exist")
+    poll.votes = {**(poll.votes or {}), str(user.id): payload.option}  # new dict so the JSON change is saved
+    db.commit()
+    db.refresh(poll)
+    return poll_out(poll, trip, user)
+
+
+@router.delete("/trips/{trip_id}/polls/{poll_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_poll(
+    trip_id: uuid.UUID, poll_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)
+) -> Response:
+    trip = get_trip_for_user(trip_id, user, db)
+    poll = find_poll(trip, poll_id, db)
+    if not can_manage(trip, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the trip's creator or an admin can delete polls")
+    db.delete(poll)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- CSV export ----------
+
+def safe_cell(value: str) -> str:
+    """Stop spreadsheet formula injection: a cell starting with = + - @ is shown as text."""
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+@router.get("/trips/{trip_id}/export.csv")
+def export_csv(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)) -> Response:
+    """Every expense with who paid and each member's share (amounts exact, from the stored integers)."""
+    trip = get_trip_for_user(trip_id, user, db)
+    expenses = db.scalars(
+        select(Expense)
+        .options(selectinload(Expense.payers), selectinload(Expense.shares))
+        .where(Expense.trip_id == trip.id, Expense.deleted.is_(False))
+        .order_by(Expense.spent_on, Expense.created_at)
+    ).all()
+    members = list(trip.members)
+    names = {m.id: m.name for m in members}
+    base = trip.base_currency
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        ["Date", "Description", "Category", "Paid by", "Amount", "Currency", "Exchange rate", f"Amount ({base})", "Personal", "Note"]
+        + [f"{m.name} share ({base})" for m in members]
+    )
+    for e in expenses:
+        shares = {s.member_id: s.owed_base for s in e.shares}
+        paid_by = ", ".join(
+            names.get(p.member_id, "?") if len(e.payers) == 1 else f"{names.get(p.member_id, '?')} ({to_decimal_string(p.amount, e.currency)})"
+            for p in e.payers
+        )
+        writer.writerow(
+            [
+                e.spent_on.isoformat(),
+                safe_cell(e.description),
+                e.category,
+                safe_cell(paid_by),
+                to_decimal_string(e.amount, e.currency),
+                e.currency,
+                format(e.fx_rate.normalize(), "f"),
+                to_decimal_string(e.base_amount, base),
+                "yes" if e.is_personal else "",
+                safe_cell(e.note or ""),
+            ]
+            + [to_decimal_string(shares[m.id], base) if m.id in shares else "" for m in members]
+        )
+    filename = re.sub(r"[^A-Za-z0-9_-]+", "-", trip.name).strip("-") or "trip"
+    return Response(
+        content="\ufeff" + out.getvalue(),  # BOM so Excel opens ₹ and names correctly
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}-expenses.csv"'},
+    )

@@ -57,3 +57,11 @@ def convert(amount: int, from_currency: str, to_currency: str, rate: Decimal) ->
     except InvalidOperation as error:
         raise ValueError("Invalid exchange rate") from error
     return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def to_decimal_string(amount: int, currency: str) -> str:
+    """12345 paise -> "123.45" (exact, no floats); for CSV files and UPI links."""
+    places = decimals(currency)
+    sign = "-" if amount < 0 else ""
+    whole, fraction = divmod(abs(amount), 10**places)
+    return f"{sign}{whole}.{str(fraction).zfill(places)}" if places else f"{sign}{whole}"

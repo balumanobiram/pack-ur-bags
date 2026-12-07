@@ -30,20 +30,29 @@ export function currencyDecimals(currency: string): number {
   return ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? 0 : 2;
 }
 
+/** 12345 + "INR" → "123.45": exact decimal text from the integer (no float division). */
+export function decimalString(minor: number, currency: string): string {
+  const decimals = currencyDecimals(currency);
+  const digits = String(Math.abs(Math.trunc(minor))).padStart(decimals + 1, "0");
+  const sign = minor < 0 ? "-" : "";
+  return decimals ? `${sign}${digits.slice(0, -decimals)}.${digits.slice(-decimals)}` : `${sign}${digits}`;
+}
+
 /** 12345600 paise, "INR" → "₹1,23,456". Shows decimals only when there are some. */
 export function formatMoney(minor: number, currency: string): string {
   const decimals = currencyDecimals(currency);
-  const factor = 10 ** decimals;
-  const hasFraction = minor % factor !== 0;
+  const exact = decimalString(minor, currency);
+  const hasFraction = decimals > 0 && !/\.0+$/.test(exact);
   try {
     return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", {
       style: "currency",
       currency,
       minimumFractionDigits: hasFraction ? decimals : 0,
       maximumFractionDigits: decimals,
-    }).format(minor / factor);
+      // Intl formats the exact decimal string (no float rounding).
+    }).format(exact as unknown as number);
   } catch {
-    return `${currency} ${(minor / factor).toFixed(hasFraction ? decimals : 0)}`;
+    return `${currency} ${hasFraction ? exact : exact.replace(/\.0+$/, "")}`;
   }
 }
 
@@ -61,30 +70,41 @@ export function toMinor(text: string, currency: string): number | null {
 
 /** 123450 + "INR" → "1234.5", for putting an amount back into an input. */
 export function fromMinor(minor: number, currency: string): string {
-  const decimals = currencyDecimals(currency);
-  if (decimals === 0) return String(minor);
-  const factor = 10 ** decimals;
-  const whole = Math.trunc(minor / factor);
-  const fraction = String(Math.abs(minor % factor)).padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : String(whole);
+  const exact = decimalString(minor, currency);
+  return exact.includes(".") ? exact.replace(/\.?0+$/, "") : exact;
 }
 
-/** Expense amount in another currency → trip base currency (preview only; the server does the real maths). */
-export function convertPreview(minor: number, from: string, to: string, rate: number): number {
-  return Math.round(minor * rate * 10 ** (currencyDecimals(to) - currencyDecimals(from)));
+/** Valid exchange rate text ("83.42", "0.0033"), or null. */
+export function parseRate(text: string | null | undefined): string | null {
+  const t = (text ?? "").trim();
+  return /^\d+(\.\d+)?$/.test(t) && /[1-9]/.test(t) ? t : null;
 }
 
-/** "1 USD = ₹83.42" */
-export function formatRate(from: string, to: string, rate: number): string {
+/** Expense amount in another currency → trip base currency, exactly like the server
+ *  (BigInt maths with the rate as written, rounding half up). Preview only; the server recalculates. */
+export function convertPreview(minor: number, from: string, to: string, rateText: string): number {
+  const [whole, fraction = ""] = rateText.split(".");
+  const rateScaled = BigInt(whole + fraction); // rate × 10^fraction.length
+  const shift = currencyDecimals(to) - currencyDecimals(from) - fraction.length;
+  let numerator = BigInt(minor) * rateScaled;
+  let denominator = 1n;
+  if (shift >= 0) numerator *= 10n ** BigInt(shift);
+  else denominator = 10n ** BigInt(-shift);
+  return Number((numerator * 2n + denominator) / (2n * denominator)); // round half up
+}
+
+/** "1 USD = ₹83.42" (the rate as exact text; display only). */
+export function formatRate(from: string, to: string, rate: string | number): string {
+  const text = String(rate);
   let shown: string;
   try {
     shown = new Intl.NumberFormat(to === "INR" ? "en-IN" : "en", {
       style: "currency",
       currency: to,
-      maximumFractionDigits: rate < 1 ? 6 : 4,
-    }).format(rate);
+      maximumFractionDigits: /^0\./.test(text) ? 6 : 4,
+    }).format(text as unknown as number);
   } catch {
-    shown = `${to} ${rate}`;
+    shown = `${to} ${text}`;
   }
   return `1 ${from} = ${shown}`;
 }

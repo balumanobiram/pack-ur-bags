@@ -118,7 +118,7 @@ function MemberPicker({ meId, meName, selected, onSelected, guests, onGuests }: 
             return (
               <li key={u.id}>
                 <label className={`flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 transition hover:bg-stone-50 dark:hover:bg-stone-800 ${checked ? "bg-stone-50 dark:bg-stone-800" : ""}`}>
-                  <input type="checkbox" className="h-4 w-4 accent-brand-500" checked={checked} onChange={() => toggle(u.id)} />
+                  <input type="checkbox" className="h-5 w-5 accent-brand-500" checked={checked} onChange={() => toggle(u.id)} />
                   <Avatar name={u.name} size="sm" />
                   <span className="text-sm font-medium">{u.name}</span>
                 </label>
@@ -140,7 +140,7 @@ function MemberPicker({ meId, meName, selected, onSelected, guests, onGuests }: 
             {guests.map((name) => (
               <li key={name} className="flex items-center gap-1 rounded-full bg-stone-100 py-1 pl-3 pr-1 text-sm dark:bg-stone-800">
                 {name} <span className="text-xs text-stone-500">guest</span>
-                <button type="button" className="grid h-6 w-6 place-items-center rounded-full hover:bg-stone-200 dark:hover:bg-stone-700" aria-label={`Remove ${name}`} onClick={() => onGuests(guests.filter((g) => g !== name))}>
+                <button type="button" className="grid h-8 w-8 place-items-center rounded-full hover:bg-stone-200 dark:hover:bg-stone-700" aria-label={`Remove ${name}`} onClick={() => onGuests(guests.filter((g) => g !== name))}>
                   <X size={14} />
                 </button>
               </li>

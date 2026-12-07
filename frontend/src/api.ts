@@ -37,6 +37,24 @@ export function retryWhileWaking(failureCount: number, error: unknown): boolean 
   return isServerWaking(error) && failureCount < 8;
 }
 
+/** A sentence a person can act on, from FastAPI's error body. */
+function errorMessage(detail: unknown, status: number): string {
+  if (typeof detail === "string") return detail;
+  if (typeof detail === "object" && detail !== null && "message" in detail) {
+    return String((detail as { message: unknown }).message);
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    // Validation errors: [{loc: [...], msg: "Value error, End date cannot be before start date"}]
+    const first = detail[0] as { msg?: unknown; loc?: unknown[] };
+    const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1] ?? "") : "";
+    const msg = String(first.msg ?? "").replace(/^Value error, /, "");
+    if (msg) return field && !/^\d+$/.test(field) && field !== "body" ? `${field.replace(/_/g, " ")}: ${msg}` : msg;
+  }
+  if (status === 404) return "Not found. It may have been deleted.";
+  if (status >= 500) return "Something went wrong on the server. Please try again.";
+  return "Something went wrong. Please try again.";
+}
+
 let slowRequestCount = 0;
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -61,7 +79,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         credentials: "include",
       });
     } catch {
-      throw new ApiError("Could not reach the API. Check that the backend is running.", 0);
+      throw new ApiError("Can't reach the server. Check your internet connection and try again.", 0);
     }
 
     let body: unknown;
@@ -82,13 +100,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (!response.ok) {
       const payload = body as { detail?: unknown } | undefined;
       const detail = payload?.detail;
-      const message =
-        typeof detail === "string"
-          ? detail
-          : typeof detail === "object" && detail !== null && "message" in detail
-            ? String((detail as { message: unknown }).message)
-            : `Request failed (${response.status})`;
-      throw new ApiError(message, response.status, detail);
+      throw new ApiError(errorMessage(detail, response.status), response.status, detail);
     }
     return body as T;
   } finally {
@@ -336,4 +348,22 @@ export interface PlanItemInput {
   to_place: string | null;
   details: PlanDetails;
   notes: string | null;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  assigned_to: string | null;
+  done: boolean;
+  created_at: string;
+}
+
+export interface Poll {
+  id: string;
+  question: string;
+  options: { text: string; votes: number; voters: string[] }[];
+  total_votes: number;
+  my_vote: number | null;
+  can_delete: boolean;
+  created_at: string;
 }

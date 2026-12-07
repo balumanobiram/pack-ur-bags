@@ -43,7 +43,7 @@ export function ExpenseDetailPage() {
   const base = trip.base_currency;
   const foreign = expense.currency !== base;
   const net = myNet(expense);
-  const rate = Number(expense.fx_rate);
+  const rate = expense.fx_rate.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 
   function confirmDelete() {
     if (window.confirm(`Delete "${expense!.description}"? Balances will update for everyone.`)) remove.mutate(expense!.id);

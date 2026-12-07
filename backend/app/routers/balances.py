@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth import approved_user
 from app.db import get_db
 from app.logic.balances import MemberBalance, balances, settle_up, spending
-from app.logic.money import decimals, format_money
+from app.logic.money import decimals, format_money, to_decimal_string
 from app.models import Activity, Expense, ExpensePayer, ExpenseShare, Member, Settlement, Trip, User
 from app.routers.trips import get_trip_for_user
 from app.schemas import (
@@ -53,7 +53,7 @@ def my_member_id(trip: Trip, user: User) -> uuid.UUID | None:
 
 def upi_link(upi_id: str, name: str, amount: int, trip_name: str) -> str:
     """upi://pay link that GPay / PhonePe / Paytm open on a phone. amount is in paise."""
-    params = {"pa": upi_id, "pn": name, "am": f"{amount // 100}.{amount % 100:02d}", "cu": "INR", "tn": trip_name}
+    params = {"pa": upi_id, "pn": name, "am": to_decimal_string(amount, "INR"), "cu": "INR", "tn": trip_name}
     return "upi://pay?" + urlencode(params, quote_via=quote)
 
 

@@ -9,7 +9,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { lastCurrencyKey, useExpenses, useRefreshExpenses } from "../../../hooks/useExpenses";
 import { CATEGORIES, CATEGORY_STYLE } from "../../../lib/categories";
 import { todayIso } from "../../../lib/dates";
-import { convertPreview, currencyDecimals, formatMoney, formatRate, fromMinor, toMinor } from "../../../lib/money";
+import { convertPreview, currencyDecimals, formatMoney, formatRate, fromMinor, parseRate, toMinor } from "../../../lib/money";
 import { allocate, split, SplitError, type SplitType } from "../../../lib/splits";
 import { useTrip } from "../TripLayout";
 
@@ -57,7 +57,8 @@ function trimDecimal(value: string): string {
 function evenPercents(ids: string[]): Record<string, string> {
   if (ids.length === 0) return {};
   const hundredths = allocate(10_000, Object.fromEntries(ids.map((id) => [id, 1])));
-  return Object.fromEntries(ids.map((id) => [id, trimDecimal((hundredths[id] / 100).toFixed(2))]));
+  const text = (h: number) => trimDecimal(`${Math.floor(h / 100)}.${String(h % 100).padStart(2, "0")}`);
+  return Object.fromEntries(ids.map((id) => [id, text(hundredths[id])]));
 }
 
 function initialValues(expense: Expense | undefined, ids: string[]): Record<SplitType, Record<string, string>> {
@@ -147,7 +148,7 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
     staleTime: 60 * 60 * 1000,
   });
   const rateText = foreign ? customRate ?? rateQuery.data?.rate ?? null : "1";
-  const rate = rateText !== null && Number(rateText) > 0 ? Number(rateText) : null;
+  const rate = parseRate(rateText); // exact decimal text, never a float
 
   function changeCurrency(code: string) {
     setCurrency(code);
@@ -203,9 +204,8 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
           }
           if (sum !== total) splitLeft = sum < total ? `${formatMoney(total - sum, currency)} left to assign` : `${formatMoney(sum - total, currency)} too much`;
         } else if (splitType === "percent") {
+          // split() checks the total exactly and says "Percentages add up to 90%, not 100%".
           input = Object.fromEntries(splitIds.map((id) => [id, typed[id] ?? ""]));
-          const sum = splitIds.reduce((s, id) => s + (Number(typed[id]) || 0), 0);
-          if (Math.abs(sum - 100) > 1e-9) splitLeft = `${Math.round(sum * 10000) / 10000}% of 100%`;
         } else if (splitType === "shares") {
           input = Object.fromEntries(splitIds.map((id) => [id, typed[id] ?? ""]));
         }
@@ -215,7 +215,7 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
           if (!(error instanceof SplitError)) throw error;
           if (!splitLeft) errors.push(error.message);
         }
-        if (splitLeft) errors.push(splitType === "exact" ? `Exact amounts: ${splitLeft}.` : `Percentages add up to ${splitLeft}.`);
+        if (splitLeft) errors.push(`Exact amounts: ${splitLeft}.`);
       }
     }
 
@@ -284,7 +284,7 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
     <form className="panel mx-auto max-w-2xl" onSubmit={submit}>
       <header className="flex items-center justify-between border-b border-stone-100 px-5 py-4 dark:border-stone-800">
         <h2 className="text-lg font-bold">{expense ? "Edit expense" : "Add expense"}</h2>
-        <Link to={expense ? `/trips/${trip.id}/expenses/${expense.id}` : `/trips/${trip.id}/expenses`} className="icon-button h-9 w-9" aria-label="Close">
+        <Link to={expense ? `/trips/${trip.id}/expenses/${expense.id}` : `/trips/${trip.id}/expenses`} className="icon-button" aria-label="Close">
           <X size={18} />
         </Link>
       </header>
@@ -440,9 +440,11 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
                 const owedBase = preview.owedBase?.[m.id];
                 return (
                   <li key={m.id} className={`flex items-center gap-3 rounded-2xl px-2 py-2 ${on ? "" : "opacity-50"}`}>
-                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" checked={on} onChange={() => toggleIncluded(m.id)} aria-label={`Include ${m.name}`} />
-                    <Avatar name={m.name} color={m.color} size="sm" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.id === myMember?.id ? `${m.name} (me)` : m.name}</span>
+                    <label className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" checked={on} onChange={() => toggleIncluded(m.id)} aria-label={`Include ${m.name}`} />
+                      <Avatar name={m.name} color={m.color} size="sm" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.id === myMember?.id ? `${m.name} (me)` : m.name}</span>
+                    </label>
                     {on && splitType !== "equal" && (
                       <span className="flex items-center gap-1">
                         <input

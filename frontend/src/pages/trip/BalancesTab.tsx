@@ -202,7 +202,7 @@ function HistoryRow({ trip, settlement: s, members }: { trip: Trip; settlement: 
       <p className="font-bold">{formatMoney(s.amount, trip.base_currency)}</p>
       {s.can_delete && (
         <button
-          className="icon-button h-9 w-9 text-red-600 dark:text-red-400"
+          className="icon-button text-red-600 dark:text-red-400"
           aria-label="Delete payment"
           disabled={remove.isPending}
           onClick={() => window.confirm(`Delete the payment ${from} → ${to}? Balances will change back.`) && remove.mutate()}

@@ -237,12 +237,12 @@ function PlanRow({ trip, item, members, open, onToggle, onUp, onDown, busy }: Pl
             {summary && <span className="block truncate text-sm text-stone-500 dark:text-stone-400">{summary}</span>}
           </span>
         </button>
-        <span className="flex shrink-0 flex-col">
-          <button className="grid h-6 w-7 place-items-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-ink disabled:opacity-25 dark:hover:bg-stone-800" onClick={onUp} disabled={!onUp || busy} aria-label={`Move ${item.title} up`}>
-            <ChevronUp size={16} />
+        <span className="flex shrink-0">
+          <button className="grid h-10 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100 hover:text-ink disabled:opacity-25 dark:hover:bg-stone-800" onClick={onUp} disabled={!onUp || busy} aria-label={`Move ${item.title} up`}>
+            <ChevronUp size={18} />
           </button>
-          <button className="grid h-6 w-7 place-items-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-ink disabled:opacity-25 dark:hover:bg-stone-800" onClick={onDown} disabled={!onDown || busy} aria-label={`Move ${item.title} down`}>
-            <ChevronDown size={16} />
+          <button className="grid h-10 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100 hover:text-ink disabled:opacity-25 dark:hover:bg-stone-800" onClick={onDown} disabled={!onDown || busy} aria-label={`Move ${item.title} down`}>
+            <ChevronDown size={18} />
           </button>
         </span>
       </div>

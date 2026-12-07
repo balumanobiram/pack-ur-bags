@@ -9,6 +9,8 @@ import { PendingPage } from "./pages/PendingPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { TripsPage } from "./pages/TripsPage";
 import { BalancesTab } from "./pages/trip/BalancesTab";
+import { ChecklistPage } from "./pages/trip/ChecklistPage";
+import { PollsPage } from "./pages/trip/PollsPage";
 import { SpendingPage } from "./pages/trip/SpendingPage";
 import { PlanItemFormPage } from "./pages/trip/plan/PlanItemFormPage";
 import { PlanTab } from "./pages/trip/plan/PlanTab";
@@ -47,6 +49,8 @@ export default function App() {
             <Route path="more" element={<MoreTab />} />
             <Route path="more/members" element={<MembersPage />} />
             <Route path="more/settings" element={<TripSettingsPage />} />
+            <Route path="more/checklist" element={<ChecklistPage />} />
+            <Route path="more/polls" element={<PollsPage />} />
           </Route>
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />

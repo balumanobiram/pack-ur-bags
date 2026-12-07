@@ -16,6 +16,13 @@ html.dark {
   background: #0c0a09;
 }
 
+/* iPhone zooms into any input under 16px: keep small-styled inputs at 16px on phones. */
+@media (max-width: 767px) {
+  input.text-sm, input.text-xs, select.text-sm, select.text-xs, textarea.text-sm, textarea.text-xs {
+    font-size: 16px;
+  }
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -83,7 +90,7 @@ body {
   }
 
   .chip {
-    @apply rounded-full border border-stone-200 bg-white px-4 py-1.5 text-sm font-medium text-stone-600 transition hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300;
+    @apply min-h-10 rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-stone-600 transition hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300;
   }
 
   .chip-active {

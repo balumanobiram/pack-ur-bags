@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Link2, MessageCircle, Pencil, Settings, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ChevronRight, Download, Link2, ListChecks, MessageCircle, Pencil, Settings, UserPlus, Users, Vote, Wallet } from "lucide-react";
 import { ApiError, api, jsonBody, type Member, type Trip, type TripInput, type UserOption } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { TripForm } from "../../components/TripForm";
@@ -38,6 +38,8 @@ export function MoreTab() {
   const activeCount = trip.members.filter((m) => m.active).length;
   const rows = [
     { to: "../spending", icon: Wallet, title: "Who spent what", detail: "What the trip has cost each person" },
+    { to: "checklist", icon: ListChecks, title: "Packing checklist", detail: "Who brings what — tick off as you pack" },
+    { to: "polls", icon: Vote, title: "Polls", detail: "Vote on plans together" },
     ...(trip.can_manage
       ? [
           { to: "members", icon: Users, title: "Members", detail: `${activeCount} on this trip · add, rename, UPI IDs` },
@@ -65,6 +67,14 @@ export function MoreTab() {
       {!trip.can_manage && (
         <p className="notice">Only the person who created this trip, or an admin, can change its members and settings.</p>
       )}
+      <a className="panel flex items-center gap-4 p-4 transition hover:bg-stone-50 dark:hover:bg-stone-800/60" href={`/api/trips/${trip.id}/export.csv`} download>
+        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300"><Download size={20} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Export expenses (CSV)</span>
+          <span className="block truncate text-sm text-stone-500 dark:text-stone-400">Every expense and each person's share — opens in Excel or Sheets</span>
+        </span>
+        <ChevronRight size={18} className="text-stone-400" />
+      </a>
       <a className="panel flex items-center gap-4 p-4 transition hover:bg-stone-50 dark:hover:bg-stone-800/60" href={whatsappInviteLink()} target="_blank" rel="noreferrer">
         <span className="grid h-10 w-10 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"><MessageCircle size={20} /></span>
         <span className="min-w-0 flex-1">
@@ -159,6 +169,7 @@ export function MembersPage() {
             <input className="field-input" maxLength={120} placeholder="Or add a guest by name" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
             <button className="secondary-button shrink-0" disabled={!guestName.trim() || addMember.isPending}>Add guest</button>
           </form>
+          {users.isError && <p className="error-text">Could not load the list of people. Please try again.</p>}
           <p className="text-xs text-stone-500 dark:text-stone-400">
             Guests are friends without an account. Once they sign up, link the guest to their account with ✎ — their expenses carry over.
           </p>
@@ -245,7 +256,7 @@ function MemberRow({ trip, member, isMe, users, onDeactivate }: MemberRowProps) 
           {subtitle && <p className="truncate text-xs text-stone-500 dark:text-stone-400">{subtitle}</p>}
         </div>
         {!editing && (
-          <button className="icon-button h-9 w-9" aria-label={`Edit ${member.name}`} onClick={startEditing}>
+          <button className="icon-button" aria-label={`Edit ${member.name}`} onClick={startEditing}>
             <Pencil size={16} />
           </button>
         )}

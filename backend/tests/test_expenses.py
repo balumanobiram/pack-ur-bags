@@ -227,3 +227,14 @@ def test_fx_endpoint(users):
     response = client.get("/api/fx?from=usd&to=INR&date=2026-12-06")
     assert response.json() == {"from_currency": "USD", "to_currency": "INR", "date": "2026-12-06", "rate": "83.42"}
     assert client.get("/api/fx?from=XYZ&to=INR").json()["rate"] is None
+
+
+def test_server_ignores_amounts_calculated_by_the_browser(users, trip):
+    """base_amount, owed and owed_base sent by a client are ignored: the server works them out itself."""
+    m = trip["m"]
+    body = expense_body(trip, amount=10000, currency="USD")
+    body |= {"base_amount": 1, "fx_rate": None, "my_share_base": 0}
+    body["split"] = [{"member_id": m["asha"], "owed": 1, "owed_base": 1}, {"member_id": m["ravi"], "owed": 9999}]
+    expense = post(users.use("asha"), trip, **{k: v for k, v in body.items() if k != "amount"}, amount=10000).json()
+    assert expense["base_amount"] == 834200  # $100 x 83.42, not the 1 sent
+    assert owed_by_name(trip, expense) == {"asha": 5000, "ravi": 5000}
