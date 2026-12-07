@@ -11,13 +11,17 @@ from sqlalchemy.orm import Session, selectinload
 from app.auth import approved_user
 from app.db import get_db
 from app.logic.money import to_decimal_string
-from app.models import ChecklistItem, Expense, Poll, Trip, User
+from app.models import ChecklistItem, Expense, JournalEntry, Poll, TravelDocument, Trip, User
 from app.routers.trips import can_manage, get_trip_for_user
 from app.schemas import (
     ChecklistItemIn,
     ChecklistItemOut,
     ChecklistItemUpdate,
+    JournalEntryIn,
+    JournalEntryOut,
     PollIn,
+    TravelDocumentIn,
+    TravelDocumentOut,
     PollOptionOut,
     PollOut,
     VoteIn,
@@ -246,3 +250,143 @@ def export_csv(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Sess
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}-expenses.csv"'},
     )
+
+
+# ---------- travel documents (passport, visa, insurance… as text) ----------
+
+def document_out(doc: TravelDocument, trip: Trip, user: User) -> TravelDocumentOut:
+    return TravelDocumentOut(
+        id=doc.id, kind=doc.kind, title=doc.title, member_id=doc.member_id, number=doc.number,
+        expires_on=doc.expires_on, notes=doc.notes, added_by=doc.added_by, created_at=doc.created_at,
+        can_edit=doc.added_by == user.id or can_manage(trip, user),
+    )
+
+
+def find_document(trip: Trip, doc_id: uuid.UUID, user: User, db: Session) -> TravelDocument:
+    doc = db.get(TravelDocument, doc_id)
+    if doc is None or doc.trip_id != trip.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    if not (doc.added_by == user.id or can_manage(trip, user)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the person who added this, the trip's creator or an admin can change it",
+        )
+    return doc
+
+
+@router.get("/trips/{trip_id}/documents", response_model=list[TravelDocumentOut])
+def list_documents(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    trip = get_trip_for_user(trip_id, user, db)
+    docs = db.scalars(
+        select(TravelDocument).where(TravelDocument.trip_id == trip.id).order_by(TravelDocument.created_at)
+    ).all()
+    return [document_out(d, trip, user) for d in docs]
+
+
+@router.post("/trips/{trip_id}/documents", response_model=TravelDocumentOut, status_code=status.HTTP_201_CREATED)
+def add_document(
+    trip_id: uuid.UUID, payload: TravelDocumentIn, user: User = Depends(approved_user), db: Session = Depends(get_db)
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    check_member(trip, payload.member_id)
+    doc = TravelDocument(trip_id=trip.id, added_by=user.id, **payload.model_dump())
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return document_out(doc, trip, user)
+
+
+@router.put("/trips/{trip_id}/documents/{doc_id}", response_model=TravelDocumentOut)
+def update_document(
+    trip_id: uuid.UUID,
+    doc_id: uuid.UUID,
+    payload: TravelDocumentIn,
+    user: User = Depends(approved_user),
+    db: Session = Depends(get_db),
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    doc = find_document(trip, doc_id, user, db)
+    check_member(trip, payload.member_id)
+    for field_name, value in payload.model_dump().items():
+        setattr(doc, field_name, value)
+    db.commit()
+    db.refresh(doc)
+    return document_out(doc, trip, user)
+
+
+@router.delete("/trips/{trip_id}/documents/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document(
+    trip_id: uuid.UUID, doc_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)
+) -> Response:
+    trip = get_trip_for_user(trip_id, user, db)
+    db.delete(find_document(trip, doc_id, user, db))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- journal: a few lines per day ----------
+
+def journal_out(entry: JournalEntry, trip: Trip, user: User, names: dict[uuid.UUID, str]) -> JournalEntryOut:
+    return JournalEntryOut(
+        id=entry.id, day=entry.day, text=entry.text, added_by=entry.added_by,
+        added_by_name=names.get(entry.added_by, "Someone"), created_at=entry.created_at,
+        can_edit=entry.added_by == user.id or can_manage(trip, user),
+    )
+
+
+def find_entry(trip: Trip, entry_id: uuid.UUID, user: User, db: Session) -> JournalEntry:
+    entry = db.get(JournalEntry, entry_id)
+    if entry is None or entry.trip_id != trip.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+    if not (entry.added_by == user.id or can_manage(trip, user)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the person who wrote this can change it")
+    return entry
+
+
+@router.get("/trips/{trip_id}/journal", response_model=list[JournalEntryOut])
+def list_journal(trip_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)):
+    trip = get_trip_for_user(trip_id, user, db)
+    entries = db.scalars(
+        select(JournalEntry).where(JournalEntry.trip_id == trip.id).order_by(JournalEntry.day, JournalEntry.created_at)
+    ).all()
+    names = dict(db.execute(select(User.id, User.name).where(User.id.in_({e.added_by for e in entries}))).all())
+    return [journal_out(e, trip, user, names) for e in entries]
+
+
+@router.post("/trips/{trip_id}/journal", response_model=JournalEntryOut, status_code=status.HTTP_201_CREATED)
+def add_journal_entry(
+    trip_id: uuid.UUID, payload: JournalEntryIn, user: User = Depends(approved_user), db: Session = Depends(get_db)
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    entry = JournalEntry(trip_id=trip.id, day=payload.day, text=payload.text, added_by=user.id)
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return journal_out(entry, trip, user, {user.id: user.name})
+
+
+@router.put("/trips/{trip_id}/journal/{entry_id}", response_model=JournalEntryOut)
+def update_journal_entry(
+    trip_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    payload: JournalEntryIn,
+    user: User = Depends(approved_user),
+    db: Session = Depends(get_db),
+):
+    trip = get_trip_for_user(trip_id, user, db)
+    entry = find_entry(trip, entry_id, user, db)
+    entry.day, entry.text = payload.day, payload.text
+    db.commit()
+    db.refresh(entry)
+    names = dict(db.execute(select(User.id, User.name).where(User.id == entry.added_by)).all())
+    return journal_out(entry, trip, user, names)
+
+
+@router.delete("/trips/{trip_id}/journal/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_journal_entry(
+    trip_id: uuid.UUID, entry_id: uuid.UUID, user: User = Depends(approved_user), db: Session = Depends(get_db)
+) -> Response:
+    trip = get_trip_for_user(trip_id, user, db)
+    db.delete(find_entry(trip, entry_id, user, db))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

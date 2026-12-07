@@ -101,6 +101,9 @@ class Trip(Base):
     # Budget in the smallest unit of base_currency (paise, cents).
     budget: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Fixed exchange rates set by hand: {"VND": "300"} = 1 base-currency unit is 300 VND.
+    # Used before frankfurter.app (which does not cover every currency, e.g. VND).
+    fx_rates: Mapped[dict[str, str]] = mapped_column(JsonType, nullable=False, default=dict)
     created_by: Mapped[uuid.UUID] = _user_fk()
     created_at: Mapped[datetime] = _created_at()
 
@@ -258,4 +261,40 @@ class Poll(Base):
     question: Mapped[str] = mapped_column(String(300), nullable=False)
     options: Mapped[list[str]] = mapped_column(JsonType, nullable=False, default=list)
     votes: Mapped[dict[str, int]] = mapped_column(JsonType, nullable=False, default=dict)  # {user_id: option_index}
+    created_at: Mapped[datetime] = _created_at()
+
+
+DOCUMENT_KINDS = ("passport", "visa", "insurance", "ticket", "other")
+
+
+class TravelDocument(Base):
+    """Passport, visa, insurance… typed in as text (no uploads)."""
+
+    __tablename__ = "travel_documents"
+    __table_args__ = (CheckConstraint(f"kind IN {DOCUMENT_KINDS}", name="ck_travel_documents_kind"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    trip_id: Mapped[uuid.UUID] = _trip_fk()
+    member_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("members.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="other")
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    added_by: Mapped[uuid.UUID] = _user_fk()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class JournalEntry(Base):
+    """A few lines about a trip day (text only)."""
+
+    __tablename__ = "journal_entries"
+
+    id: Mapped[uuid.UUID] = _id()
+    trip_id: Mapped[uuid.UUID] = _trip_fk()
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    added_by: Mapped[uuid.UUID] = _user_fk()
     created_at: Mapped[datetime] = _created_at()

@@ -1,5 +1,6 @@
 import { BedDouble, Bus, CarTaxiFront, MapPin, Plane, TrainFront, type LucideIcon } from "lucide-react";
 import type { PlanItem, PlanType } from "../api";
+import { itemZones, wallToDate } from "./timezones";
 
 export const PLAN_TYPES: PlanType[] = ["activity", "flight", "train", "bus", "cab", "hotel"];
 export const TRANSPORT: PlanType[] = ["flight", "train", "bus", "cab"];
@@ -43,12 +44,12 @@ function localDate(day: string, time: string | null): Date {
   return new Date(y, m - 1, d, h, min);
 }
 
-/** The next flight/train/bus/cab still to leave, with when it leaves. */
+/** The next flight/train/bus/cab still to leave, with when it leaves (in its own time zone). */
 export function nextDeparture(items: PlanItem[], now = new Date()): { item: PlanItem; at: Date } | null {
   let best: { item: PlanItem; at: Date } | null = null;
   for (const item of items) {
     if (!TRANSPORT.includes(item.type) || !item.day || !item.start_time) continue;
-    const at = localDate(item.day, item.start_time);
+    const at = wallToDate(item.day, item.start_time, itemZones(item).start);
     if (at > now && (!best || at < best.at)) best = { item, at };
   }
   return best;
@@ -114,4 +115,17 @@ export function keyDetails(item: PlanItem): string {
     return [d.check_out ? `Check-out ${dayHeading(d.check_out)}` : null, rooms, item.from_place].filter(Boolean).join(" · ");
   }
   return item.from_place ?? "";
+}
+
+/** WhatsApp text for one day of the plan. */
+export function dayShareText(tripName: string, title: string, items: PlanItem[], staying: PlanItem | null): string {
+  const lines = [`*${tripName} — ${title}*`];
+  for (const item of items) {
+    const time = hhmm(item.start_time);
+    const extra = keyDetails(item);
+    lines.push(`${time ? `${time} ` : "• "}${item.title}${extra ? ` (${extra})` : ""}`);
+  }
+  if (items.length === 0) lines.push("Nothing planned yet.");
+  if (staying) lines.push(`🏨 Staying at ${staying.title}${staying.from_place ? `, ${staying.from_place}` : ""}`);
+  return lines.join("\n");
 }

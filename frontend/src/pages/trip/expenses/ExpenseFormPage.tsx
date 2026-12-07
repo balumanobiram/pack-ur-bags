@@ -9,7 +9,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { lastCurrencyKey, useExpenses, useRefreshExpenses } from "../../../hooks/useExpenses";
 import { CATEGORIES, CATEGORY_STYLE } from "../../../lib/categories";
 import { todayIso } from "../../../lib/dates";
-import { convertPreview, currencyDecimals, formatMoney, formatRate, fromMinor, parseRate, toMinor } from "../../../lib/money";
+import { convertPreview, currencyDecimals, formatMoney, formatRate, fromMinor, parseRate, toMinor, tripRate } from "../../../lib/money";
 import { allocate, split, SplitError, type SplitType } from "../../../lib/splits";
 import { useTrip } from "../TripLayout";
 
@@ -30,6 +30,8 @@ export function ExpenseFormPage() {
           description: params.get("description") ?? undefined,
           category: category && (CATEGORIES as readonly string[]).includes(category) ? category : undefined,
           date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+          amount: /^\d{1,15}$/.test(params.get("amount") ?? "") ? Number(params.get("amount")) : undefined,
+          currency: /^[A-Z]{3}$/.test(params.get("currency") ?? "") ? params.get("currency")! : undefined,
         }}
       />
     );
@@ -88,6 +90,9 @@ interface Prefill {
   description?: string;
   category?: string;
   date?: string;
+  /** Smallest unit of `currency`. */
+  amount?: number;
+  currency?: string;
 }
 
 function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Expense; prefill?: Prefill }) {
@@ -110,9 +115,15 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
   const myMember = trip.members.find((m) => m.user_id === me.id && m.active);
   const activeIds = people.filter((m) => m.active).map((m) => m.id);
 
-  const [amountText, setAmountText] = useState(expense ? fromMinor(expense.amount, expense.currency) : "");
   const [currency, setCurrency] = useState(
-    expense?.currency ?? localStorage.getItem(lastCurrencyKey(trip.id)) ?? base,
+    expense?.currency ?? prefill.currency ?? localStorage.getItem(lastCurrencyKey(trip.id)) ?? base,
+  );
+  const [amountText, setAmountText] = useState(
+    expense
+      ? fromMinor(expense.amount, expense.currency)
+      : prefill.amount !== undefined && prefill.currency
+        ? fromMinor(prefill.amount, prefill.currency)
+        : "",
   );
   const [description, setDescription] = useState(expense?.description ?? prefill.description ?? "");
   const [category, setCategory] = useState(expense?.category ?? prefill.category ?? "Food");
@@ -141,13 +152,15 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
   );
   const [editingRate, setEditingRate] = useState(false);
   const foreign = currency !== base;
+  // The trip's fixed rate (e.g. 1 ₹ = 300 ₫) comes before the online rate.
+  const fixedRate = foreign ? tripRate(trip.fx_rates, currency) : null;
   const rateQuery = useQuery({
     queryKey: ["fx", currency, base, spentOn],
     queryFn: () => api<FxRate>(`/api/fx?from=${currency}&to=${base}&date=${spentOn}`),
-    enabled: foreign && customRate === null,
+    enabled: foreign && customRate === null && fixedRate === null,
     staleTime: 60 * 60 * 1000,
   });
-  const rateText = foreign ? customRate ?? rateQuery.data?.rate ?? null : "1";
+  const rateText = foreign ? customRate ?? fixedRate ?? rateQuery.data?.rate ?? null : "1";
   const rate = parseRate(rateText); // exact decimal text, never a float
 
   function changeCurrency(code: string) {
@@ -323,6 +336,7 @@ function ExpenseForm({ trip, expense, prefill = {} }: { trip: Trip; expense?: Ex
               ) : (
                 <span className="flex items-center gap-2 text-stone-600 dark:text-stone-300">
                   {rateQuery.isLoading ? "Getting today's rate…" : rate !== null ? formatRate(currency, base, rate) : ""}
+                  {fixedRate !== null && customRate === null && <span className="text-xs text-stone-500">(trip rate)</span>}
                   {rate !== null && (
                     <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-300" onClick={() => { setCustomRate(rateText); setEditingRate(true); }}>
                       <Pencil size={13} /> Edit

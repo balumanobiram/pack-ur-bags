@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CalendarDays, Crown, Flame, Hourglass, Plus, Trophy, UserPlus } from "lucide-react";
 import { Avatar } from "../../components/Avatar";
+import { TodayCard } from "../../components/TodayCard";
 import type { Stats } from "../../api";
 import { useStats } from "../../hooks/useBalances";
 import { countdown, formatDate, formatDateRange } from "../../lib/dates";
@@ -65,6 +66,7 @@ export function OverviewTab() {
 
   return (
     <div className="space-y-5">
+      <TodayCard trip={trip} />
       <div className="flex flex-wrap items-center gap-2">
         {countdownText && (
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-bold text-white shadow-glow">

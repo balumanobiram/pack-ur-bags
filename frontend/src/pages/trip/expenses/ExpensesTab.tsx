@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import type { Expense } from "../../../api";
+import { CurrencyConverter } from "../../../components/CurrencyConverter";
+import { QuickExpenses } from "../../../components/QuickExpenses";
 import { useExpenses, memberMap, myNet, payerLabel } from "../../../hooks/useExpenses";
 import { CATEGORIES, CategoryIcon } from "../../../lib/categories";
 import { formatMoney } from "../../../lib/money";
@@ -58,6 +60,9 @@ export function ExpensesTab() {
           <p className="stat-value truncate">{formatMoney(myShare, trip.base_currency)}</p>
         </div>
       </section>
+
+      <QuickExpenses expenses={expenses.data ?? []} />
+      <CurrencyConverter trip={trip} />
 
       <section className="space-y-3">
         <label className="relative block">

@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Download, Link2, ListChecks, MessageCircle, Pencil, Settings, UserPlus, Users, Vote, Wallet } from "lucide-react";
+import { ArrowLeft, BookUser, ChevronRight, Download, Link2, ListChecks, MessageCircle, NotebookPen, Pencil, Plus, Printer, Settings, UserPlus, Users, Vote, Wallet, X } from "lucide-react";
 import { ApiError, api, jsonBody, type Member, type Trip, type TripInput, type UserOption } from "../../api";
 import { Avatar } from "../../components/Avatar";
+import { CurrencySelect } from "../../components/CurrencySelect";
 import { TripForm } from "../../components/TripForm";
+import { parseRate } from "../../lib/money";
 import { useAuth } from "../../hooks/useAuth";
 import { whatsappInviteLink } from "../../hooks/useTrips";
 import { useTrip } from "./TripLayout";
@@ -40,6 +42,9 @@ export function MoreTab() {
     { to: "../spending", icon: Wallet, title: "Who spent what", detail: "What the trip has cost each person" },
     { to: "checklist", icon: ListChecks, title: "Packing checklist", detail: "Who brings what — tick off as you pack" },
     { to: "polls", icon: Vote, title: "Polls", detail: "Vote on plans together" },
+    { to: "documents", icon: BookUser, title: "Travel documents", detail: "Passports, visas, insurance — with expiry warnings" },
+    { to: "journal", icon: NotebookPen, title: "Trip journal", detail: "A few lines about each day" },
+    { to: "../print", icon: Printer, title: "Printable itinerary", detail: "Save the whole plan as a PDF for offline" },
     ...(trip.can_manage
       ? [
           { to: "members", icon: Users, title: "Members", detail: `${activeCount} on this trip · add, rename, UPI IDs` },
@@ -341,6 +346,8 @@ export function TripSettingsPage() {
         {saved && !update.isPending && <p className="success-text mt-3">Saved.</p>}
       </section>
 
+      <FixedRatesSection trip={trip} />
+
       <section className="panel p-5">
         <h2 className="text-lg font-bold">{trip.archived ? "Archived" : "Archive"}</h2>
         <p className="mb-3 text-sm text-stone-500 dark:text-stone-400">
@@ -367,5 +374,70 @@ export function TripSettingsPage() {
         {remove.error && <p className="error-text mt-3">{errorText(remove.error, "Could not delete.")}</p>}
       </section>
     </div>
+  );
+}
+
+// ---------------- Trip settings: fixed exchange rates ----------------
+
+function FixedRatesSection({ trip }: { trip: Trip }) {
+  const refresh = useRefreshTrip(trip.id);
+  const base = trip.base_currency;
+  const [rows, setRows] = useState<{ code: string; perBase: string }[]>(() =>
+    Object.entries(trip.fx_rates ?? {}).map(([code, perBase]) => ({ code, perBase })),
+  );
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: (fx_rates: Record<string, string>) => api<Trip>(`/api/trips/${trip.id}`, jsonBody("PATCH", { fx_rates })),
+    onSuccess: async () => {
+      setSaved(true);
+      await refresh();
+    },
+  });
+  const valid = rows.every((r) => r.code !== base && parseRate(r.perBase)) && new Set(rows.map((r) => r.code)).size === rows.length;
+
+  return (
+    <section className="panel p-5">
+      <h2 className="text-lg font-bold">Fixed exchange rates</h2>
+      <p className="mb-3 text-sm text-stone-500 dark:text-stone-400">
+        For currencies with no online rate (like Vietnamese dong), or to use the rate you actually got at the exchange counter.
+        New expenses in these currencies use it automatically.
+      </p>
+      <ul className="space-y-2">
+        {rows.map((row, index) => (
+          <li key={index} className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">1 {base} =</span>
+            <input
+              className="field-input w-32"
+              inputMode="decimal"
+              placeholder="300"
+              value={row.perBase}
+              onChange={(e) => { setSaved(false); setRows(rows.map((r, i) => (i === index ? { ...r, perBase: e.target.value } : r))); }}
+              aria-label={`How many ${row.code} for 1 ${base}`}
+            />
+            <div className="w-36">
+              <CurrencySelect value={row.code} onChange={(code) => { setSaved(false); setRows(rows.map((r, i) => (i === index ? { ...r, code } : r))); }} />
+            </div>
+            <button className="icon-button" aria-label="Remove rate" onClick={() => { setSaved(false); setRows(rows.filter((_, i) => i !== index)); }}>
+              <X size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="soft-button" onClick={() => setRows([...rows, { code: base === "VND" ? "USD" : "VND", perBase: "" }])}>
+          <Plus size={15} /> Add rate
+        </button>
+        <button
+          className="primary-button px-4 py-2"
+          disabled={!valid || save.isPending}
+          onClick={() => save.mutate(Object.fromEntries(rows.map((r) => [r.code, parseRate(r.perBase)!])))}
+        >
+          {save.isPending ? "Saving…" : "Save rates"}
+        </button>
+      </div>
+      {!valid && rows.length > 0 && <p className="mt-2 text-xs text-stone-500">Enter a number above zero for each, and each currency once (not {base}).</p>}
+      {saved && !save.isPending && !save.error && <p className="success-text mt-2">Saved.</p>}
+      {save.error && <p className="error-text mt-2">{errorText(save.error, "Could not save the rates.")}</p>}
+    </section>
   );
 }

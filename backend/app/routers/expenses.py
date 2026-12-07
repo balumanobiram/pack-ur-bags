@@ -1,6 +1,6 @@
 import uuid
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
@@ -94,6 +94,14 @@ def log(db: Session, trip: Trip, user: User, text: str) -> None:
     db.add(Activity(trip_id=trip.id, user_id=user.id, text=text))
 
 
+def trip_rate(trip: Trip, currency: str) -> Decimal | None:
+    """The trip's fixed rate as "1 currency = x base" (stored the other way round: 1 base = N currency)."""
+    per_base = (trip.fx_rates or {}).get(currency)
+    if not per_base:
+        return None
+    return (Decimal(1) / Decimal(per_base)).quantize(Decimal("1e-10"), rounding=ROUND_HALF_UP)
+
+
 def apply_payload(expense: Expense, payload: ExpenseIn, trip: Trip, allowed: set[uuid.UUID]) -> None:
     """Validate the payload and (re)calculate everything: rate, base amount, payers and shares."""
     paid = {}
@@ -115,7 +123,9 @@ def apply_payload(expense: Expense, payload: ExpenseIn, trip: Trip, allowed: set
     if payload.currency == trip.base_currency:
         rate = Decimal(1)
     else:
-        rate = payload.fx_rate or fx.get_rate(payload.currency, trip.base_currency, payload.spent_on)
+        rate = payload.fx_rate or trip_rate(trip, payload.currency) or fx.get_rate(
+            payload.currency, trip.base_currency, payload.spent_on
+        )
         if rate is None:
             raise bad_request(
                 f"No exchange rate found for {payload.currency} to {trip.base_currency}. Please enter the rate."

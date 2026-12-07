@@ -10,6 +10,9 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { TripsPage } from "./pages/TripsPage";
 import { BalancesTab } from "./pages/trip/BalancesTab";
 import { ChecklistPage } from "./pages/trip/ChecklistPage";
+import { DocumentsPage } from "./pages/trip/DocumentsPage";
+import { JournalPage } from "./pages/trip/JournalPage";
+import { PrintPage } from "./pages/trip/PrintPage";
 import { PollsPage } from "./pages/trip/PollsPage";
 import { SpendingPage } from "./pages/trip/SpendingPage";
 import { PlanItemFormPage } from "./pages/trip/plan/PlanItemFormPage";
@@ -51,6 +54,9 @@ export default function App() {
             <Route path="more/settings" element={<TripSettingsPage />} />
             <Route path="more/checklist" element={<ChecklistPage />} />
             <Route path="more/polls" element={<PollsPage />} />
+            <Route path="more/documents" element={<DocumentsPage />} />
+            <Route path="more/journal" element={<JournalPage />} />
+            <Route path="print" element={<PrintPage />} />
           </Route>
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />

@@ -6,6 +6,7 @@ import { ApiError, api, jsonBody, type PlanDetails, type PlanItem, type PlanItem
 import { Avatar } from "../../../components/Avatar";
 import { planKey, usePlan } from "../../../hooks/usePlan";
 import { PLAN_STYLE, PLAN_TYPES, TRANSPORT, hhmm, mapsLink } from "../../../lib/plan";
+import { ZONES, guessZone } from "../../../lib/timezones";
 import { useTrip } from "../TripLayout";
 import { expenseFromPlan } from "./PlanTab";
 
@@ -66,6 +67,8 @@ function PlanItemForm({ trip, item, defaultDay, defaultType }: { trip: Trip; ite
   const [phone, setPhone] = useState(d.phone ?? "");
   const [confirmation, setConfirmation] = useState(d.confirmation ?? "");
   const [rooms, setRooms] = useState<PlanRoom[]>(d.rooms ?? []);
+  // "" = work it out from the place names
+  const [timezone, setTimezone] = useState(d.timezone ?? "");
 
   const transport = TRANSPORT.includes(type);
   const hotel = type === "hotel";
@@ -100,7 +103,7 @@ function PlanItemForm({ trip, item, defaultDay, defaultType }: { trip: Trip; ite
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const details: PlanDetails = {};
+    const details: PlanDetails = timezone ? { timezone } : {};
     const text = (value: string) => value.trim() || undefined;
     if (transport) {
       Object.assign(details, {
@@ -134,6 +137,7 @@ function PlanItemForm({ trip, item, defaultDay, defaultType }: { trip: Trip; ite
   }
 
   const canSave = !!autoTitle() && !save.isPending;
+  const guessed = guessZone(fromPlace, title);
 
   return (
     <form className="panel mx-auto max-w-2xl" onSubmit={submit}>
@@ -274,6 +278,16 @@ function PlanItemForm({ trip, item, defaultDay, defaultType }: { trip: Trip; ite
             )}
           </label>
         )}
+
+        <label className="field-label">
+          Time zone of these times
+          <select className="field-input" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+            <option value="">
+              Automatic{guessed ? ` — ${ZONES.find((z) => z.id === guessed)?.label ?? guessed}` : " (from the place)"}
+            </option>
+            {ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}
+          </select>
+        </label>
 
         <label className="field-label">
           Notes and other booking details

@@ -23,6 +23,11 @@ html.dark {
   }
 }
 
+@media print {
+  :root, html.dark { background: #fff; color: #000; }
+  .panel { box-shadow: none; }
+}
+
 body {
   margin: 0;
   min-width: 320px;

@@ -47,11 +47,11 @@ export function TripLayout() {
   const data = trip.data;
   const dates = formatDateRange(data.start_date, data.end_date);
   return (
-    <div className="pb-24 lg:pb-0">
-      <Link className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-ink dark:text-stone-400 dark:hover:text-white" to="/trips">
+    <div className="pb-24 print:pb-0 lg:pb-0">
+      <Link className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-stone-500 print:hidden hover:text-ink dark:text-stone-400 dark:hover:text-white" to="/trips">
         <ArrowLeft size={16} /> All trips
       </Link>
-      <header className="mb-6 flex items-center gap-4">
+      <header className="mb-6 flex items-center gap-4 print:hidden">
         <TripCover trip={data} size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-extrabold tracking-tight sm:text-3xl">{data.name}</h1>
@@ -63,7 +63,7 @@ export function TripLayout() {
       </header>
 
       {/* Desktop: pill tabs under the header */}
-      <nav className="mb-6 hidden gap-2 lg:flex">
+      <nav className="mb-6 hidden gap-2 print:!hidden lg:flex">
         {TABS.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={label} to={to} end={end} className={({ isActive }) => `chip flex items-center gap-2 ${isActive ? "chip-active" : ""}`}>
             <Icon size={16} /> {label}
@@ -74,7 +74,7 @@ export function TripLayout() {
       <Outlet context={data} />
 
       {/* Mobile: bottom tab bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-stone-800 dark:bg-stone-950/95">
+      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden border-t border-stone-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-stone-800 dark:bg-stone-950/95">
         <div className="mx-auto grid max-w-xl grid-cols-5 px-2">
           {TABS.map(({ to, label, icon: Icon, end }) => (
             <NavLink

@@ -82,7 +82,7 @@ export function AppShell({ user, children }: AppShellProps) {
   return (
     <div className="min-h-screen lg:flex">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col overflow-y-auto border-r border-stone-200/80 bg-stone-50/80 px-5 py-6 lg:flex dark:border-stone-800 dark:bg-stone-950">
+      <aside className="sticky top-0 hidden print:!hidden h-screen w-72 shrink-0 flex-col overflow-y-auto border-r border-stone-200/80 bg-stone-50/80 px-5 py-6 lg:flex dark:border-stone-800 dark:bg-stone-950">
         <Link className="mb-6 flex items-center gap-2 text-xl font-extrabold tracking-tight text-brand-500" to="/trips">
           <span aria-hidden="true">🎒</span> Pack ur Bags
         </Link>
@@ -143,7 +143,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
       <div className="min-w-0 flex-1">
         {/* Mobile header */}
-        <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-canvas/90 backdrop-blur lg:hidden dark:border-stone-800 dark:bg-stone-950/90">
+        <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-canvas/90 backdrop-blur print:hidden lg:hidden dark:border-stone-800 dark:bg-stone-950/90">
           <div className="page-wrap flex h-16 items-center justify-between gap-3">
             <Link className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight text-brand-500" to="/trips">
               <span aria-hidden="true">🎒</span> Pack ur Bags

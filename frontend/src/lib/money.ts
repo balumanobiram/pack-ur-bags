@@ -93,6 +93,25 @@ export function convertPreview(minor: number, from: string, to: string, rateText
   return Number((numerator * 2n + denominator) / (2n * denominator)); // round half up
 }
 
+/** "300" (1 base = 300 VND) → "0.0033333333" (1 VND = x base), rounded half up to 10 decimals,
+ *  exactly like the server does it. */
+export function invertRate(perBase: string): string | null {
+  const t = parseRate(perBase);
+  if (!t) return null;
+  const [whole, fraction = ""] = t.split(".");
+  const denominator = BigInt(whole + fraction);
+  const numerator = 10n ** BigInt(10 + fraction.length);
+  const scaled = (numerator * 2n + denominator) / (2n * denominator); // × 10^10, half up
+  const digits = scaled.toString().padStart(11, "0");
+  return `${digits.slice(0, -10)}.${digits.slice(-10)}`.replace(/\.?0+$/, "") || "0";
+}
+
+/** The trip's fixed rate for a currency as "1 currency = x base", or null. */
+export function tripRate(fxRates: Record<string, string> | undefined, currency: string): string | null {
+  const perBase = fxRates?.[currency];
+  return perBase ? invertRate(perBase) : null;
+}
+
 /** "1 USD = ₹83.42" (the rate as exact text; display only). */
 export function formatRate(from: string, to: string, rate: string | number): string {
   const text = String(rate);

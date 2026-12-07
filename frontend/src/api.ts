@@ -133,6 +133,8 @@ export interface Trip {
   /** Smallest unit of base_currency. */
   budget: number | null;
   archived: boolean;
+  /** Fixed rates set by hand: {"VND": "300"} = 1 unit of base_currency is 300 VND. */
+  fx_rates: Record<string, string>;
   created_by: string;
   created_at: string;
   members: Member[];
@@ -316,6 +318,8 @@ export interface PlanDetails {
   confirmation?: string | null;
   check_out?: string | null;
   rooms?: PlanRoom[] | null;
+  /** IANA zone the times are in, e.g. "Asia/Ho_Chi_Minh"; when missing the app guesses from the place. */
+  timezone?: string | null;
 }
 
 export interface PlanItem {
@@ -366,4 +370,29 @@ export interface Poll {
   my_vote: number | null;
   can_delete: boolean;
   created_at: string;
+}
+
+export type DocumentKind = "passport" | "visa" | "insurance" | "ticket" | "other";
+
+export interface TravelDocument {
+  id: string;
+  kind: DocumentKind;
+  title: string;
+  member_id: string | null;
+  number: string | null;
+  expires_on: string | null;
+  notes: string | null;
+  added_by: string;
+  created_at: string;
+  can_edit: boolean;
+}
+
+export interface JournalEntry {
+  id: string;
+  day: string;
+  text: string;
+  added_by: string;
+  added_by_name: string;
+  created_at: string;
+  can_edit: boolean;
 }

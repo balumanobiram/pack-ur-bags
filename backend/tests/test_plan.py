@@ -36,7 +36,8 @@ def test_flight_hotel_and_activity_with_details(users, trip):
                  from_place="Bengaluru", to_place="Goa", notes="Web check-in opens 48 h before",
                  details={"number": "6E 123", "pnr": "ABC123", "seat": "12A", "travellers": [m["abhi"], m["rahul"]]})
     assert flight["details"] == {"number": "6E 123", "pnr": "ABC123", "seat": "12A", "travellers": [m["abhi"], m["rahul"]],
-                                 "arrival_date": None, "phone": None, "confirmation": None, "check_out": None, "rooms": None}
+                                 "arrival_date": None, "phone": None, "confirmation": None, "check_out": None, "rooms": None,
+                                 "timezone": None}
     assert (flight["start_time"], flight["end_time"]) == ("06:15:00", "07:30:00")
 
     hotel = add(client, trip, type="hotel", title="Sea Breeze Resort", day="2027-01-10", from_place="Calangute, Goa",
@@ -129,3 +130,11 @@ def test_non_members_get_404(users, trip):
     assert client.put(f"{trip['url']}/{item['id']}", json={"title": "X"}).status_code == 404
     assert client.delete(f"{trip['url']}/{item['id']}").status_code == 404
     assert client.patch(f"{trip['url']}/order", json={"item_ids": [item["id"]]}).status_code == 404
+
+
+def test_plan_item_time_zone(users, trip):
+    client = users.use("abhi")
+    item = add(client, trip, title="Fort Aguada", details={"timezone": "Asia/Kolkata"})
+    assert item["details"]["timezone"] == "Asia/Kolkata"
+    assert add(client, trip, type="flight", title="X", details={"timezone": "America/Argentina/Buenos_Aires"})
+    assert client.post(trip["url"], json={"title": "Bad", "details": {"timezone": "not a zone; drop"}}).status_code == 422

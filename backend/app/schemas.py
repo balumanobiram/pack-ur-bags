@@ -159,6 +159,21 @@ class TripCreate(BaseModel):
         return self
 
 
+def _fixed_rates(value: dict[str, Decimal] | None) -> dict[str, str]:
+    """{"vnd": 300} -> {"VND": "300"}: 1 base-currency unit = 300 VND. Rates must be > 0."""
+    if value is None:
+        raise ValueError("Send {} to clear the fixed rates")
+    rates = {}
+    for code, rate in value.items():
+        code = _currency_code(code)
+        if not rate.is_finite() or rate <= 0:
+            raise ValueError(f"The rate for {code} must be more than zero")
+        rates[code] = format(rate.normalize(), "f")
+    if len(rates) > 30:
+        raise ValueError("At most 30 fixed rates")
+    return rates
+
+
 class TripUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     destination: str | None = Field(default=None, max_length=120)
@@ -181,6 +196,20 @@ class TripUpdate(BaseModel):
     @classmethod
     def currency(cls, value: str | None) -> str:
         return _currency_code(value)
+
+    # Fixed exchange rates: {"VND": "300"} means 1 unit of the base currency = 300 VND.
+    fx_rates: dict[str, str] | None = None
+
+    @field_validator("fx_rates", mode="before")
+    @classmethod
+    def check_rates(cls, value: object) -> dict[str, str]:
+        if value is not None and not isinstance(value, dict):
+            raise ValueError("fx_rates must be an object like {\"VND\": \"300\"}")
+        try:
+            numbers = None if value is None else {str(k): Decimal(str(v)) for k, v in value.items()}
+        except ArithmeticError:
+            raise ValueError("Rates must be numbers") from None
+        return _fixed_rates(numbers)
 
 
 class ArchiveRequest(BaseModel):
@@ -208,6 +237,7 @@ class TripResponse(BaseModel):
     base_currency: str
     budget: int | None
     archived: bool
+    fx_rates: dict[str, str]  # {"VND": "300"}: 1 base-currency unit = 300 VND
     created_by: uuid.UUID
     created_at: datetime
     members: list[MemberResponse]
@@ -529,6 +559,8 @@ class PlanDetails(BaseModel):
     confirmation: str | None = Field(default=None, max_length=100)
     check_out: date | None = None
     rooms: list[PlanRoom] | None = Field(default=None, max_length=30)
+    # IANA time zone the times are in, e.g. "Asia/Ho_Chi_Minh" (optional; the app can guess from the place).
+    timezone: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z]+(?:/[A-Za-z0-9_+\-]+){1,2}$")
 
     model_config = ConfigDict(extra="forbid")
 
@@ -677,3 +709,60 @@ class PollOut(BaseModel):
     my_vote: int | None
     can_delete: bool
     created_at: datetime
+
+
+# ---------- travel documents, journal ----------
+
+DocumentKind = Literal["passport", "visa", "insurance", "ticket", "other"]
+
+
+class TravelDocumentIn(BaseModel):
+    kind: DocumentKind = "other"
+    title: str = Field(min_length=1, max_length=120)
+    member_id: uuid.UUID | None = None  # whose document (None = for the whole group)
+    number: str | None = Field(default=None, max_length=100)
+    expires_on: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def trim_title(cls, value: str) -> str:
+        return _required_text(value, "Title")
+
+    @field_validator("number", "notes")
+    @classmethod
+    def trim_text(cls, value: str | None) -> str | None:
+        return _trim_optional(value)
+
+
+class TravelDocumentOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    title: str
+    member_id: uuid.UUID | None
+    number: str | None
+    expires_on: date | None
+    notes: str | None
+    added_by: uuid.UUID
+    created_at: datetime
+    can_edit: bool
+
+
+class JournalEntryIn(BaseModel):
+    day: date
+    text: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("text")
+    @classmethod
+    def trim_text(cls, value: str) -> str:
+        return _required_text(value, "Note")
+
+
+class JournalEntryOut(BaseModel):
+    id: uuid.UUID
+    day: date
+    text: str
+    added_by: uuid.UUID
+    added_by_name: str
+    created_at: datetime
+    can_edit: bool

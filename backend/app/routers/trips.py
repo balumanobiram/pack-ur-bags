@@ -73,6 +73,7 @@ def trip_response(trip: Trip, user: User) -> TripResponse:
         base_currency=trip.base_currency,
         budget=trip.budget,
         archived=trip.archived,
+        fx_rates=trip.fx_rates or {},
         created_by=trip.created_by,
         created_at=trip.created_at,
         members=[member_response(m) for m in trip.members],
@@ -183,6 +184,10 @@ def update_trip(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="The base currency cannot change after expenses are added",
             )
+    if "fx_rates" in changes:
+        new_base = changes.get("base_currency", trip.base_currency)
+        if new_base in changes["fx_rates"]:
+            raise HTTPException(status_code=422, detail=f"No fixed rate is needed for {new_base}, the trip's own currency")
     for field, value in changes.items():
         setattr(trip, field, value)
     if trip.start_date and trip.end_date and trip.end_date < trip.start_date:
