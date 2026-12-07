@@ -46,6 +46,10 @@ def run_migrations_online() -> None:
             version_table_schema=schema,
         )
         with context.begin_transaction():
+            # schema_translate_map only reaches Table objects (create_table, indexes). Plain-name
+            # operations such as op.add_column("trips", ...) need the search path too. SET LOCAL
+            # lasts for this transaction only, which is safe through Neon's pooled connection.
+            connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
             context.run_migrations()
 
 
